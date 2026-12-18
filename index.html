@@ -175,8 +175,18 @@ function dibujar(d, mostrarFus){
 
 function resumen(d, L, mostrarFus){
   const m = d.pulls.filter(p => p.merged_at).length, ab = d.pulls.filter(p => p.state === 'open').length;
-  const hora = new Date().toLocaleString('es-AR');
+  const hora = d.generado ? new Date(d.generado).toLocaleString('es-AR') + ' (instantánea, sin token)' : new Date().toLocaleString('es-AR');
   return d.repo + ' · ' + d.pulls.length + ' PR (' + m + ' fusionados, ' + ab + ' abiertos) · ' + d.ramas + ' ramas · ' + d.sinPR.length + ' sin PR y sin fusionar · mostrando ' + L.length + (mostrarFus ? ' variantes' : ' variantes sin fusionar') + ' · actualizado ' + hora;
+}
+
+// Sin token: si junto a la página hay un data.json de ese mismo repo (instantánea), se usa.
+async function instantanea(repo){
+  try{
+    const r = await fetch('data.json', {cache:'no-cache'});
+    if(!r.ok) return null;
+    const d = await r.json();
+    return d.repo === repo ? d : null;
+  }catch(e){ return null; }
 }
 
 async function actualizar(){
@@ -185,7 +195,8 @@ async function actualizar(){
   if(tok) localStorage.setItem(K.tok, tok); else localStorage.removeItem(K.tok);
   $('go').disabled = true; $('estado').className = ''; $('estado').textContent = 'Consultando GitHub…';
   try{
-    datos = await cargar(repo, tok);
+    datos = tok ? null : await instantanea(repo);
+    if(!datos) datos = await cargar(repo, tok);
     const L = dibujar(datos, $('fus').checked);
     $('estado').textContent = L.length ? resumen(datos, L, $('fus').checked) : 'No hay variantes sin fusionar: todo está en ' + datos.base + '. ' + resumen(datos, L, $('fus').checked);
   }catch(e){ $('estado').className = 'err'; $('estado').textContent = e.message; }
@@ -193,7 +204,7 @@ async function actualizar(){
 }
 $('f').addEventListener('submit', e => { e.preventDefault(); actualizar(); });
 $('fus').addEventListener('change', () => { if(datos){ const L = dibujar(datos, $('fus').checked); $('estado').textContent = resumen(datos, L, $('fus').checked); } });
-if(localStorage.getItem(K.tok)) actualizar();
+(async () => { if(localStorage.getItem(K.tok) || await instantanea($('repo').value.trim())) actualizar(); })();
 </script>
 </body>
 </html>
